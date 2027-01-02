@@ -104,7 +104,7 @@ def test_search_handler_returns_400_for_invalid_index_name(tmp_path, monkeypatch
     instantiated = False
 
     class UnexpectedSearcher:
-        def __init__(self, index_path):
+        def __init__(self, index_path, **_kwargs):
             nonlocal instantiated
             instantiated = True
 
@@ -145,7 +145,7 @@ def test_search_handler_calls_cleanup_on_success_and_error(monkeypatch):
     cleanup_calls = []
 
     class TrackingSearcher:
-        def __init__(self, index_path):
+        def __init__(self, index_path, **_kwargs):
             self.index_path = index_path
 
         def search(self, **kwargs):

@@ -26,7 +26,7 @@ def test_search_handler_runs_off_the_event_loop_one_search_at_a_time(monkeypatch
     counter_lock = threading.Lock()
 
     class SlowSearcher:
-        def __init__(self, index_path):
+        def __init__(self, index_path, **_kwargs):
             pass
 
         def search(self, **_kwargs):
@@ -67,7 +67,7 @@ def test_health_answers_while_a_search_is_running(monkeypatch):
     release_search = threading.Event()
 
     class BlockedSearcher:
-        def __init__(self, index_path):
+        def __init__(self, index_path, **_kwargs):
             pass
 
         def search(self, **_kwargs):

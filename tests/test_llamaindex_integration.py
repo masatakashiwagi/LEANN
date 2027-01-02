@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 import numpy as np
 import pytest
 from leann.api import BACKEND_REGISTRY, LeannBuilder
-from leann.integrations.llamaindex import LeannHybridRetriever, _results_to_nodes
+from leann.integrations.llamaindex import LeannHybridRetriever, LeannRetriever, _results_to_nodes
 from llama_index.core.schema import NodeWithScore
 
 
@@ -71,3 +71,32 @@ def test_keyword_only_warmup(tmp_path, monkeypatch, weight, options, expected_wa
     assert [hit.node.id_ for hit in hits] == ["reef"]
     assert backend.searcher.return_value.compute_query_embedding.call_count == expected_warmups
     backend.searcher.return_value.search.assert_not_called()
+
+
+@pytest.mark.parametrize("retriever_class", [LeannRetriever, LeannHybridRetriever])
+@pytest.mark.parametrize("recompute", [True, False])
+def test_recompute_embeddings_decides_whether_the_embedding_server_is_used(
+    tmp_path, monkeypatch, retriever_class, recompute
+):
+    factory = Mock()
+    backend = factory.searcher.return_value
+    backend.compute_query_embedding.return_value = np.zeros((1, 2), dtype=np.float32)
+    backend.search.return_value = {"labels": [["reef"]], "distances": [[0.5]]}
+    monkeypatch.setitem(BACKEND_REGISTRY, "recompute-test", factory)
+    path = str(tmp_path / "docs.leann")
+    builder = LeannBuilder(backend_name="recompute-test", dimensions=2)
+    builder.add_text("coral reefs")
+    builder.build_index_from_arrays(path, ["reef"], np.zeros((1, 2), dtype=np.float32))
+
+    retriever = retriever_class(path, top_k=1, recompute_embeddings=recompute)
+    with retriever._searcher:
+        hits = retriever.retrieve("coral")
+
+    assert [hit.node.id_ for hit in hits] == ["reef"]
+    # One call warms the model up and one embeds the query
+    uses_server = [
+        call.kwargs["use_server_if_available"]
+        for call in backend.compute_query_embedding.call_args_list
+    ]
+    assert uses_server == [recompute, recompute]
+    assert backend._ensure_server_running.called is recompute

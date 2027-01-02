@@ -619,8 +619,8 @@ Python API usage:
 ```python
 from leann import LeannSearcher
 
-searcher = LeannSearcher("/path/to/my-index.leann")
-results = searcher.search("your query", top_k=10, recompute_embeddings=False)
+searcher = LeannSearcher("/path/to/my-index.leann", recompute_embeddings=False)
+results = searcher.search("your query", top_k=10)
 ```
 
 Trade-offs:

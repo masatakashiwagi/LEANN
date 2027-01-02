@@ -1,7 +1,11 @@
 """The HTTP search request must expose the same retrieval options as LeannSearcher.search()."""
 
+from unittest.mock import Mock
+
+import numpy as np
 import pytest
 from leann import server
+from leann.api import BACKEND_REGISTRY, LeannBuilder
 from pydantic import ValidationError
 
 
@@ -22,7 +26,7 @@ def search_handler(monkeypatch):
     calls = []
 
     class RecordingSearcher:
-        def __init__(self, index_path):
+        def __init__(self, index_path, **_kwargs):
             pass
 
         def search(self, **kwargs):
@@ -98,3 +102,49 @@ def test_boundary_search_options_reach_the_searcher(search_handler):
     assert calls[0]["top_k"] == 1
     assert calls[0]["prune_ratio"] == 1.0
     assert calls[0]["pruning_strategy"] == "local"
+
+
+@pytest.fixture
+def search_with_backend(tmp_path, monkeypatch):
+    """Run the handler against a real searcher, and return it with the searcher's backend."""
+    factory = Mock()
+    backend = factory.searcher.return_value
+    backend.compute_query_embedding.return_value = np.zeros((1, 2), dtype=np.float32)
+    backend.search.return_value = {"labels": [["reef"]], "distances": [[0.5]]}
+    monkeypatch.setitem(BACKEND_REGISTRY, "http-test", factory)
+    path = str(tmp_path / "docs.leann")
+    builder = LeannBuilder(backend_name="http-test", dimensions=2)
+    builder.add_text("coral reefs")
+    builder.build_index_from_arrays(path, ["reef"], np.zeros((1, 2), dtype=np.float32))
+
+    monkeypatch.setattr(server, "_ensure_fastapi", lambda: (_RouteRecorder, RuntimeError, None))
+    monkeypatch.setattr(server, "_resolve_index_path", lambda name: path)
+    handler = server.create_app().handlers["/indexes/{index_name}/search"]
+    return lambda **options: handler(
+        "docs", server.SearchRequest(query="coral", **options)
+    ), backend
+
+
+@pytest.mark.parametrize("options", [{"vector_weight": 0.0}, {"use_grep": True}])
+def test_text_only_search_does_not_load_the_embedding_model(search_with_backend, options):
+    search, backend = search_with_backend
+
+    assert [hit.id for hit in search(**options)] == ["reef"]
+    backend.compute_query_embedding.assert_not_called()
+    backend._ensure_server_running.assert_not_called()
+
+
+@pytest.mark.parametrize("recompute", [True, False])
+def test_recompute_embeddings_decides_whether_the_embedding_server_is_used(
+    search_with_backend, recompute
+):
+    search, backend = search_with_backend
+
+    assert [hit.id for hit in search(recompute_embeddings=recompute)] == ["reef"]
+    # One call warms the model up and one embeds the query
+    uses_server = [
+        call.kwargs["use_server_if_available"]
+        for call in backend.compute_query_embedding.call_args_list
+    ]
+    assert uses_server == [recompute, recompute]
+    assert backend._ensure_server_running.called is recompute

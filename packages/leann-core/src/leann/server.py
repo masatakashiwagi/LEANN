@@ -184,7 +184,13 @@ def create_app():
             raise HTTPException(status_code=404, detail=str(e)) from e
 
         with search_lock:
-            searcher = LeannSearcher(index_path=index_path)
+            # Set these here, not in search(): with the defaults, opening the index already
+            # starts the embedding server. Grep and pure keyword searches need no model at all.
+            searcher = LeannSearcher(
+                index_path=index_path,
+                enable_warmup=not body.use_grep and body.vector_weight > 0.0,
+                recompute_embeddings=body.recompute_embeddings,
+            )
             try:
                 results = searcher.search(
                     query=body.query,
@@ -192,7 +198,6 @@ def create_app():
                     complexity=body.complexity,
                     beam_width=body.beam_width,
                     prune_ratio=body.prune_ratio,
-                    recompute_embeddings=body.recompute_embeddings,
                     pruning_strategy=body.pruning_strategy,
                     use_grep=body.use_grep,
                     metadata_filters=body.metadata_filters,

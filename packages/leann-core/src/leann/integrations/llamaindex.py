@@ -35,8 +35,9 @@ class LeannRetriever(BaseRetriever):
         super().__init__()
         self._top_k = top_k
         self._complexity = complexity
-        self._recompute_embeddings = recompute_embeddings
-        self._searcher = LeannSearcher(index_path, **searcher_kwargs)
+        self._searcher = LeannSearcher(
+            index_path, recompute_embeddings=recompute_embeddings, **searcher_kwargs
+        )
 
     def _retrieve(self, query_bundle: QueryBundle) -> list[NodeWithScore]:
         """Retrieve nodes from LEANN index using pure vector search"""
@@ -44,7 +45,6 @@ class LeannRetriever(BaseRetriever):
             query=query_bundle.query_str,
             top_k=self._top_k,
             complexity=self._complexity,
-            recompute_embeddings=self._recompute_embeddings,
         )
 
         return _results_to_nodes(results)
@@ -90,10 +90,11 @@ class LeannHybridRetriever(BaseRetriever):
         self._gemma = 1.0 - self._bm25_weight
         self._top_k = top_k
         self._complexity = complexity
-        self._recompute = recompute_embeddings
         if self._bm25_weight == 1.0:
             searcher_kwargs.setdefault("enable_warmup", False)
-        self._searcher = LeannSearcher(index_path, **searcher_kwargs)
+        self._searcher = LeannSearcher(
+            index_path, recompute_embeddings=recompute_embeddings, **searcher_kwargs
+        )
 
     def _retrieve(self, query_bundle: QueryBundle) -> list[NodeWithScore]:
         """Retrieve nodes from LEANN index using hybrid search"""
@@ -102,7 +103,6 @@ class LeannHybridRetriever(BaseRetriever):
             query=query_bundle.query_str,
             top_k=self._top_k,
             complexity=self._complexity,
-            recompute_embeddings=self._recompute,
             gemma=self._gemma,
         )
 
